@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Ranvir Singh</title>
-<meta name="claude:search" content="Personal website of Ranvir Singh, a student who builds software and hardware. One short page with an introduction, contact links and plain lists of work, apps, research, awards and school. Minimal white page with black and gray text in the system font. Also known as a personal site, portfolio or online resume.">
+<meta name="claude:search" content="Personal website of Ranvir Singh, a student who builds software and hardware. One short page with a small photo, an introduction, contact links and plain lists of work, apps, research, awards and school. Minimal white page with black and gray text in the system font. Also known as a personal site, portfolio or online resume.">
 <meta name="description" content="Ranvir Singh builds software and hardware.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="favicon.png" sizes="96x96" type="image/png">
@@ -30,6 +30,7 @@ nav{display:flex;flex-wrap:wrap;gap:0 24px;margin-top:10px}
 a{display:inline-flex;align-items:center;min-height:44px;color:inherit;text-decoration-line:underline;text-decoration-color:#0000;text-underline-offset:.2em;transition:text-decoration-color .3s}
 a:hover{text-decoration-color:currentColor}
 :focus-visible{outline:2px solid currentColor;outline-offset:4px;border-radius:2px}
+.hero{display:block;width:min(240px,60vw);height:auto;margin-bottom:28px}
 section{display:grid;grid-template-columns:120px minmax(0,1fr);margin-top:clamp(40px,6vw,56px)}
 h2,h3{font-size:inherit;font-weight:400}
 h3{font-weight:600;text-wrap:balance}
@@ -39,7 +40,7 @@ li p{grid-column:1/-1;text-wrap:pretty}
 time{grid-column:2;grid-row:1}
 @media(max-width:640px){section{grid-template-columns:minmax(0,1fr);gap:14px}}
 /* Everything fades in, one piece after another, as it comes into view. */
-.fade :is(h1,header p,nav a,h2,li){opacity:0}
+.fade :is(h1,header p,nav a,.hero,h2,li){opacity:0}
 .fade .in{opacity:1!important;transition:opacity 1s ease var(--wait,0s),text-decoration-color .3s}
 @media print{.fade *{opacity:1!important}}
 </style>
@@ -50,6 +51,7 @@ if ('IntersectionObserver' in window && matchMedia('(prefers-reduced-motion:no-p
 <body>
 
 <header>
+  <img class="hero" src="hero.webp" width="1441" height="997" fetchpriority="high" alt="Ranvir Singh talking with someone across a table, holding up a phone">
   <h1>Ranvir Singh.</h1>
   <p>I build software and hardware.</p>
   <nav aria-label="Contact">
@@ -106,13 +108,18 @@ if ('IntersectionObserver' in window && matchMedia('(prefers-reduced-motion:no-p
 if (document.documentElement.classList.contains('fade')) {
   const seen = new IntersectionObserver(entries => {
     let n = 0;
-    for (const e of entries) if (e.isIntersecting) {
+    const top = e => e.boundingClientRect.top;
+    for (const e of entries.filter(e => e.isIntersecting).sort((a, b) => top(a) - top(b))) {
       e.target.style.setProperty('--wait', n++ * .09 + 's');
       e.target.classList.add('in');
       seen.unobserve(e.target);
     }
   });
-  document.querySelectorAll('h1,header p,nav a,h2,li').forEach(el => seen.observe(el));
+  // The photo waits until it has loaded, so it fades in rather than popping in.
+  document.querySelectorAll('h1,header p,nav a,.hero,h2,li').forEach(el => {
+    if (el.complete === false) for (const done of ['load', 'error']) el.addEventListener(done, () => seen.observe(el), { once: true });
+    else seen.observe(el);
+  });
   // Never leave the page blank: if nothing has started to fade in, show it all.
   setTimeout(() => document.hidden || document.querySelector('.in') || document.documentElement.classList.remove('fade'), 1500);
 }
