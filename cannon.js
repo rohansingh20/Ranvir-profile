@@ -17,7 +17,7 @@
     .egg.on b{transform:none}
     .egg-sky{position:absolute;left:0;top:0;z-index:1;pointer-events:none}
     .shooting{cursor:crosshair;touch-action:manipulation;-webkit-user-select:none;user-select:none}
-    .shooting a{pointer-events:none}
+    .shooting :is(a,img){pointer-events:none}
     @media print{.egg,.egg-sky{display:none}}` }));
 
   const egg = document.createElement('button');
@@ -78,11 +78,15 @@
 
     // The shot that passes exactly through the pointer, falling a little on the way.
     const aim = () => {
-      const r = egg.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
-      const dx = mouse.x - x, dy = mouse.y - y, t = Math.max(.12, Math.hypot(dx, dy) / 1300);
-      const vx = dx / t, vy = dy / t - 450 * t, a = Math.atan2(vy, vx);
+      const r = egg.getBoundingClientRect(), baseX = r.left + r.width / 2, baseY = r.top + r.height / 2;
+      let x, y, t, vx, vy, a = Math.atan2(mouse.y - baseY, mouse.x - baseX);
+      for (let i = 0; i < 5; i++) {   // it leaves from the tip of the barrel, which moves as the barrel turns
+        x = baseX + Math.cos(a) * 26; y = baseY + Math.sin(a) * 26;
+        t = Math.max(.12, Math.hypot(mouse.x - x, mouse.y - y) / 1300);
+        vx = (mouse.x - x) / t; vy = (mouse.y - y) / t - 450 * t; a = Math.atan2(vy, vx);
+      }
       egg.style.setProperty('--aim', a + 'rad');
-      return { x: x + scrollX + Math.cos(a) * 26, y: y + scrollY + Math.sin(a) * 26, vx, vy, hits: 0 };
+      return { x: x + scrollX, y: y + scrollY, vx, vy, hits: 0 };
     };
     const fire = () => {
       if (leaving) return;
@@ -129,7 +133,10 @@
           busy = true;
           l.vy += GRAVITY * dt; l.x += l.vx * dt; l.y += l.vy * dt; l.a += l.va * dt;
           if (l.x < 6 && l.vx < 0 || l.x > W - 6 && l.vx > 0) l.vx *= -.4;
-          const r = l.look.size * .28, floor = ground(l.x) - r;
+          const r = l.look.size * .28, before = l.x - l.vx * dt;
+          // Drifting into the side of the pile: bump off it, rather than jumping on top.
+          if (l.y - l.vy * dt > ground(l.x) && ground(before) > ground(l.x) + r) { l.x = before; l.vx *= -.3; }
+          const floor = ground(l.x) - r;
           if (l.y < floor) continue;
           l.y = floor;
           if (l.vy > 160) { l.vy *= -.28; l.vx *= .6; l.va *= .5; continue; }
@@ -145,6 +152,8 @@
           l.state = 'resting';
           const c = l.x / 4 | 0, reach = Math.max(1, Math.round(l.w / 8)), top = H - 3 - floor + r * .3;
           for (let i = Math.max(0, c - reach); i <= Math.min(pile.length - 1, c + reach); i++) pile[i] = Math.max(pile[i], top);
+          // Whatever the pile has buried becomes part of it, since no shot can reach it any more.
+          for (const o of letters) if (o.state === 'home' && o.homeY > ground(o.homeX) + 8) { drop(o, 0, 0); o.state = 'resting'; o.a = rand(-.6, .6); }
         } else if (l.state === 'returning') {
           busy = true;
           const t = Math.max(0, Math.min(1, (clock - l.from.at) / .7)), e = 1 - (1 - t) ** 3;
@@ -204,18 +213,20 @@
     };
 
     // Mouse: click to shoot, hold to keep shooting. Touch: tap to shoot, so dragging still scrolls.
-    let repeat, touch = false;
+    let repeat, tap = null;
     const off = new AbortController(), on = (type, fn, on = window) => on.addEventListener(type, fn, { signal: off.signal });
     const point = e => { mouse.x = e.clientX; mouse.y = e.clientY; };
     on('pointermove', e => { if (e.pointerType !== 'touch') { point(e); aim(); } });
     on('pointerdown', e => {
-      touch = e.pointerType === 'touch';
-      if (touch || e.button || egg.contains(e.target) || e.clientX > root.clientWidth) return;
+      tap = null;
+      if (e.button || egg.contains(e.target) || e.clientX > root.clientWidth) return;
+      if (e.pointerType === 'touch') { tap = { x: e.clientX, y: e.clientY }; return; }
       point(e); fire();
       clearInterval(repeat); repeat = setInterval(fire, 140);
     });
     for (const type of ['pointerup', 'pointercancel', 'blur']) on(type, () => clearInterval(repeat));
-    on('click', e => { if (touch && !egg.contains(e.target)) { point(e); fire(); } });
+    on('pointerup', e => { if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 12) { point(e); fire(); } tap = null; });
+    on('pointercancel', () => { tap = null; });
     on('scroll', aim);
     on('keydown', e => { if (e.key === 'Escape') stop(); });
     on('resize', () => { if (root.clientWidth !== W) end(); });
